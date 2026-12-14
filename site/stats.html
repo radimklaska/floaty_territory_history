@@ -57,7 +57,7 @@
   .key { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:14px; color:var(--muted); margin-bottom:6px; }
   .sw { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; flex:none; }
   .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:18px 24px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(150px, 42%), 1fr)); gap:18px 24px; }
   .tiles b { display:block; font-size:32px; line-height:1.15; font-weight:650; }
   .tiles span { display:block; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
 
@@ -79,6 +79,14 @@
   th { color:var(--muted); font-weight:600; background:var(--panel); }
   .scroll th { position:sticky; top:0; }
 
+  /* the club table: headings sort, names open the profile */
+  td button, th button { background:none; padding:4px 0; min-height:32px; font:inherit; text-align:inherit; border-radius:3px; }
+  th button { color:inherit; font-weight:600; }
+  th[aria-sort] button { color:var(--fg); text-decoration:underline; text-underline-offset:4px; }
+  .club { display:flex; align-items:center; }
+  td button:hover { text-decoration:underline; }
+  input[type=search] { flex:0 1 280px; }
+
   #problem { padding:60px 0; }
   #problem button { margin-top:16px; }
   footer.wrap { padding-top:44px; padding-bottom:44px; font-size:14px; color:var(--muted); }
@@ -91,6 +99,8 @@
     .grid { grid-template-columns:minmax(0, 1fr); }
     #bar .wrap { flex-direction:column; align-items:stretch; justify-content:center; }
     #period button { flex:1; }
+    nav a { padding:11px 7px; font-size:14px; }
+    nav { margin-left:-7px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
 </style>

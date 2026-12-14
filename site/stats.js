@@ -11,12 +11,14 @@
 //   ctx: m      the decoded stats.json        totals  dailyTotals(m)
 //        base   day index the period starts from      from  the first day after it
 //        label  "in the last 90 days", or "since …"   w     width in px
-//        state, set(patch), open(cardId)
-import { decode, baseIndex, dailyTotals, sinceText, parseHash } from './stats-data.js';
+//        state, set(patch), open(cardId), choose(clubId)
+import { decode, baseIndex, dailyTotals, defaultClub, sinceText, parseHash } from './stats-data.js';
 import { esc, table, initTooltip } from './stats-draw.js';
 import { top, cards as world } from './stats-world.js';
 import { cards as clubs } from './stats-clubs.js';
 import { cards as rivals } from './stats-rivals.js';
+import { cards as hexes } from './stats-hexes.js';
+import { cards as myClub } from './stats-myclub.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,9 +35,12 @@ const SECTIONS = [
   { id: 'growth', link: 'Growth', title: 'Is Floaty growing?', text: 'The whole world, all clubs together.', cards: world },
   { id: 'clubs', link: 'Clubs', title: 'Who is winning?', text: 'Who holds the most, who grows fastest, and who rides every day.', cards: clubs },
   { id: 'rivalries', link: 'Rivalries', title: 'Who is fighting whom?', text: (m) => `${m.survival.captures.toLocaleString('en-US')} takeovers so far.`, cards: rivals },
+  { id: 'hexagons', link: 'Hexagons', title: 'Which hexagons matter most?', text: 'What only a daily archive can tell: Floaty itself shows just the present.', cards: hexes },
+  { id: 'my-club', link: 'My club', title: 'What about my club?', text: 'Every club has a profile.', cards: myClub },
 ];
 const ALL = [top, ...SECTIONS.flatMap((s) => s.cards)];
-const state = { period: 90, duel: null };
+const state = { period: 90, duel: null, club: null, missing: false };   // missing: the link named an unknown club
+const REMEMBERED = 'floaty-stats-club';
 let m, totals;
 
 const cardEl = (card) => $(`g-${card.id.toLowerCase()}`);
@@ -43,7 +48,7 @@ const viz = (card) => cardEl(card).querySelector('.viz');
 
 function context(card) {
   const base = baseIndex(m.days.map((d) => d.date), state.period);
-  return { m, totals, base, from: Math.min(base + 1, m.days.length - 1), label: sinceText(m, state.period), w: Math.floor(viz(card).clientWidth), state, set, open };
+  return { m, totals, base, from: Math.min(base + 1, m.days.length - 1), label: sinceText(m, state.period), w: Math.floor(viz(card).clientWidth), state, set, open, choose };
 }
 
 const cardHtml = (c) => `<article class="card${c.wide ? ' wide' : ''}" id="g-${c.id.toLowerCase()}"><h3></h3><p class="note"></p><div class="viz" style="min-height:${c.height}px"></div></article>`;
@@ -97,9 +102,25 @@ function show(el) {
 }
 const open = (cardId) => show($(`g-${cardId.toLowerCase()}`));
 
+// the visitor picked a club: link to it and remember it
+function choose(id) {
+  history.replaceState(null, '', `#c=${encodeURIComponent(id)}`);
+  try { localStorage.setItem(REMEMBERED, id); } catch { /* storage is off: only the link keeps it */ }
+  set({ club: id, missing: false });
+}
+function initialClub() {
+  let id = null;
+  try { id = localStorage.getItem(REMEMBERED); } catch { /* storage is off */ }
+  return m.clubs.some((c) => c.id === id) ? id : defaultClub(m).id;
+}
+
 function followHash() {
-  const { section } = parseHash(location.hash);
-  if (section && $(section)) show($(section));
+  const { section, club } = parseHash(location.hash);
+  if (club) {
+    const known = m.clubs.some((c) => c.id === club);
+    set({ club: known ? club : state.club, missing: !known });
+    open('P1');
+  } else if (section) show($(section));
 }
 
 function build() {
@@ -127,6 +148,7 @@ function build() {
   if (fixed) $('fixnote').textContent = `${fixed.toLocaleString('en-US')} hexagons, mostly in Taiwan, South Florida and Buenos Aires, only became visible when the snapshots were fixed on 20 November 2026. Except in the total, they count as held from the start, so they don't show up as new claims or new clubs.`;
   $('bar').hidden = $('foot').hidden = false;
   for (const c of ALL) { soon.observe(viz(c)); resized.observe(viz(c)); }
+  state.club = initialClub();
   addEventListener('hashchange', followHash);
   followHash();
 }

@@ -9,11 +9,12 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { baseIndex, decode, rivalries, sinceText } from '../site/stats-data.js';
+import { baseIndex, decode, defaultClub, rivalries, sinceText } from '../site/stats-data.js';
 
 const CARDS = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
   'c1', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c11', 'c10',
-  'r7', 'r4', 'r6', 'r1', 'r2', 'r5'];
+  'r7', 'r4', 'r6', 'r1', 'r2', 'r5',
+  'h1', 'h3', 'p1', 'p2'];
 
 const STATS = JSON.parse(fs.readFileSync('stats.json', 'utf8'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' };
@@ -240,4 +241,110 @@ test('the chosen rivalry survives a period change', async ({ page }) => {
   await page.getByRole('button', { name: '30 days' }).click();
   expect(await chosen(page)).toBe(name);
   await expect(card(page, 'r4').locator('svg')).toBeVisible();
+});
+
+// ---------- Which hexagons matter most? What about my club? ----------
+test('one broken card leaves the rest', async ({ page }) => {
+  await withStats(page, (s) => { s.world = null; });
+  await open(page);
+  await drawAll(page);
+  await expect(page.getByText("This graph couldn't be drawn.")).toHaveCount(1);
+  await expect(card(page, 'w6')).toContainText("This graph couldn't be drawn.");
+  await expect(card(page, 'p2').locator('table').first()).toBeVisible();
+});
+
+test('hexagon rows link to the map', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  const links = await card(page, 'h1').locator('svg a').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
+  expect(links).toHaveLength(STATS.hexes.length);
+  for (const { at } of STATS.hexes) expect(links).toContain(`./#m=13/${at[0].toFixed(4)}/${at[1].toFixed(4)}`);
+});
+
+const club = (page) => card(page, 'p1').locator('select').evaluate((s) => s.selectedOptions[0].value);
+const [CZ, VX] = ['Czech riders', 'VXwheel'].map((n) => STATS.clubs.find((c) => c.name === n));
+
+test('a club link opens its profile', async ({ page }) => {
+  await open(page, `#c=${CZ.id}`);
+  expect(await club(page)).toBe(CZ.id);
+  await expect(card(page, 'p1').locator('h3')).toBeInViewport();
+  await expect(card(page, 'p1')).toContainText(CZ.now.toLocaleString('en-US'));
+  await expect(card(page, 'p1').getByRole('link', { name: 'Show on the map' })).toHaveAttribute('href', `./#c=${CZ.id}`);
+});
+
+test('a new club link in an open tab switches', async ({ page }) => {
+  await open(page, `#c=${CZ.id}`);
+  await page.evaluate((id) => { location.hash = `c=${id}`; }, VX.id);
+  await expect.poll(() => club(page)).toBe(VX.id);
+  await expect(card(page, 'p1').locator('h3')).toBeInViewport();
+});
+
+test('an unknown club falls back and says so', async ({ page }) => {
+  await open(page, '#c=nobody');
+  const fallback = defaultClub(M);
+  await expect(card(page, 'p1')).toContainText(`That club isn't in the data. Showing ${fallback.name} instead.`);
+  expect(await club(page)).toBe(fallback.id);
+  await card(page, 'p1').locator('select').selectOption(CZ.id);
+  await expect(card(page, 'p1')).not.toContainText("isn't in the data");
+});
+
+test('a club that holds nothing still has a profile', async ({ page }) => {
+  const gone = STATS.clubs.find((c) => !c.now);
+  await open(page, `#c=${gone.id}`);
+  expect(await club(page)).toBe(gone.id);
+  const p1 = card(page, 'p1');
+  await expect(p1).toContainText('No hexagons now');
+  expect(await p1.locator('.tiles').textContent()).not.toContain('#');
+  expect(await p1.innerHTML()).not.toMatch(/NaN|undefined|Infinity/);
+  await expect(p1.getByRole('link', { name: 'Show on the map' })).toHaveCount(0);
+});
+
+test('choosing a club updates the link and is remembered', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  await card(page, 'p1').locator('select').selectOption(CZ.id);
+  expect(new URL(page.url()).hash).toBe(`#c=${CZ.id}`);
+  await page.goto('about:blank');
+  await open(page);
+  await drawAll(page);
+  expect(await club(page)).toBe(CZ.id);
+  await page.goto('about:blank');
+  await open(page, `#c=${VX.id}`);                                       // a link wins over the remembered club …
+  expect(await club(page)).toBe(VX.id);
+  await page.goto('about:blank');
+  await open(page);
+  await drawAll(page);
+  expect(await club(page)).toBe(CZ.id);                                  // … but doesn't replace it
+});
+
+test('the club table sorts, filters and shows all', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  const p2 = card(page, 'p2'), rows = p2.locator('tbody tr');
+  await expect(rows).toHaveCount(25);
+  await expect(rows.first()).toContainText([...STATS.clubs].sort((a, b) => b.now - a.now)[0].name);
+  await p2.getByRole('button', { name: 'Taken' }).click();
+  await expect(p2.locator('th[aria-sort]')).toHaveText('Taken');
+  const most = [...M.clubs].sort((a, b) => b.taken.reduce((n, v) => n + v) - a.taken.reduce((n, v) => n + v))[0];
+  await expect(rows.first()).toContainText(most.name);
+  await p2.getByRole('button', { name: /^Show all/ }).click();
+  await expect(rows).toHaveCount(STATS.clubs.length);
+  await p2.getByRole('searchbox').fill('czech RID');
+  await expect(rows).toHaveCount(STATS.clubs.filter((c) => c.name.toLowerCase().includes('czech rid')).length);
+  await rows.getByRole('button', { name: 'Czech riders' }).click();
+  expect(await club(page)).toBe(CZ.id);
+  await expect(card(page, 'p1').locator('h3')).toBeInViewport();
+  await p2.getByRole('searchbox').fill('no such club');
+  await expect(p2).toContainText('No club matches.');
+});
+
+test('on a phone the menu fits, tiles pair up and swatches sit beside names', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page);
+  await drawAll(page);
+  expect(await page.locator('nav').evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+  const tops = await card(page, 'p1').locator('.tiles > div').evaluateAll((a) => a.map((d) => d.getBoundingClientRect().top));
+  expect(tops[1]).toBe(tops[0]);
+  const gaps = await card(page, 'p2').locator('tbody tr').evaluateAll((a) => a.map((r) => r.querySelector('button').getBoundingClientRect().left - r.querySelector('.sw').getBoundingClientRect().right));
+  expect(Math.min(...gaps)).toBeGreaterThan(0);
 });
