@@ -48,7 +48,7 @@ export const cards = [
     id: 'P2', wide: true, height: 1000, title: () => 'All clubs at a glance',
     note: () => 'Click a heading to sort, or a club to open its profile.',
     draw(el, { m, w, choose, open }) {
-      const base = baseIndex(m.days.map((d) => d.date), 7), small = w < 640, SHOWN = 25, trend = small ? 50 : 110;
+      const base = baseIndex(m.days.map((d) => d.date), 7), small = w < 640, SHOWN = 25, trend = small ? 40 : 110;
       const columns = [
         { id: 'name', label: 'Club' },
         { id: 'now', label: 'Hexagons', value: (c) => c.now, show: num },

@@ -1,8 +1,8 @@
 /**
  * The stats page in a real browser: npm run test:page (config: playwright.stats.config.mjs).
  *
- * Serves site/ like Cloudflare does (/stats gives stats.html) and the repo's own
- * stats.json under /data/, which the page is pointed at with ?data=/data/. d3 comes from
+ * Serves site/ like Cloudflare does (/stats gives stats.html, the CSP from _headers) and
+ * the repo's own data under /data/, which the page is pointed at with ?data=/data/. d3 comes from
  * unpkg, as in production. The calculations have their own tests: stats-page.test.js.
  */
 import fs from 'node:fs';
@@ -18,14 +18,16 @@ const CARDS = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
 
 const STATS = JSON.parse(fs.readFileSync('stats.json', 'utf8'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' };
+// upgrade-insecure-requests is left out: the test server has no https
+const CSP = fs.readFileSync('site/_headers', 'utf8').match(/Content-Security-Policy: (.*)/)[1].replace('; upgrade-insecure-requests', '');
 let server, origin;
 
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
-    const file = p === '/data/stats.json' ? 'stats.json' : path.join('site', p === '/' ? 'index.html' : p === '/stats' ? 'stats.html' : path.normalize(p));
+    const file = p.startsWith('/data/') ? path.normalize(p.slice(6)) : path.join('site', p === '/' ? 'index.html' : p === '/stats' ? 'stats.html' : path.normalize(p));
     if (!fs.existsSync(file)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' }).end(fs.readFileSync(file));
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'content-security-policy': CSP }).end(fs.readFileSync(file));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -347,4 +349,20 @@ test('on a phone the menu fits, tiles pair up and swatches sit beside names', as
   expect(tops[1]).toBe(tops[0]);
   const gaps = await card(page, 'p2').locator('tbody tr').evaluateAll((a) => a.map((r) => r.querySelector('button').getBoundingClientRect().left - r.querySelector('.sw').getBoundingClientRect().right));
   expect(Math.min(...gaps)).toBeGreaterThan(0);
+});
+
+// ---------- the map ----------
+test('the map links to the stats, and to the selected club\'s profile', async ({ page }) => {
+  await page.route(/tile/, (r) => r.abort());                            // no map pictures needed
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${origin}/?data=/data/#c=${CZ.id}`);
+  const side = page.locator('#side'), profile = side.getByRole('link', { name: 'Club stats' });
+  await expect(side.getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('href', 'stats');
+  await expect(profile).toHaveAttribute('href', `stats#c=${CZ.id}`);
+  await page.locator('#clubs li', { hasText: VX.name }).first().click();
+  await expect(profile).toHaveAttribute('href', `stats#c=${VX.id}`);
+  await page.locator('#unfocus').click();
+  await expect(profile).toBeHidden();
+  expect(errors).toEqual([]);
 });

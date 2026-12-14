@@ -116,7 +116,7 @@
       <button id="collapse" title="Hide panel" style="padding:3px 9px">«</button>
     </div>
     <p class="sub">Hexagons claimed by <a href="https://floaty-app.com/">Floaty</a> clubs, snapshotted daily.
-      <a href="https://github.com/radimklaska/floaty_territory_history">Data &amp; source</a></p>
+      <a href="stats">Stats</a> · <a href="https://github.com/radimklaska/floaty_territory_history">Data &amp; source</a></p>
     <div class="row">
       <button id="prev" title="Previous day">◀</button>
       <select id="date" title="Snapshot date (UTC)"></select>
@@ -127,7 +127,7 @@
     <label class="chk"><input type="checkbox" id="grid" checked /> Show unclaimed grid (zoom 12+)</label>
     <input id="search" type="search" placeholder="Filter clubs…" />
     <div id="note" hidden></div>
-    <div id="focus" hidden>Showing <b></b> only · <a href="#" id="unfocus">show all</a></div>
+    <div id="focus" hidden>Showing <b></b> only · <a href="stats" id="clubstats">Club stats</a> · <a href="#" id="unfocus">show all</a></div>
     <div id="table">
       <div class="cols" id="cols"><span class="sw"></span><button class="name" data-sort="name" data-label="Club">Club</button><button class="n" data-sort="cells" data-label="Cells">Cells</button><button class="g" data-sort="gained" data-label="Gained" title="Cells this club holds that it didn't the previous day (newly claimed or taken from another club)">Gained</button><button class="l" data-sort="lost" data-label="Lost" title="Cells this club held the previous day but no longer does">Lost</button><button class="d" data-sort="delta" data-label="Change" title="Net change since the previous day: gained minus lost">Change</button></div>
       <ol id="clubs"></ol>
