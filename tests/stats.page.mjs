@@ -366,3 +366,44 @@ test('the map links to the stats, and to the selected club\'s profile', async ({
   await expect(profile).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+// ---------- found in review ----------
+test('axes never repeat a number, also for a club that barely moved', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  const repeats = (id) => card(page, id).locator('svg').evaluateAll((all) => all.flatMap((s) => {
+    const t = [...s.querySelectorAll('text.ax')].map((x) => x.textContent);
+    return t.some((v, i) => i && v === t[i - 1]) ? [t.join(' ')] : [];
+  }));
+  const quiet = M.clubs.filter((c) => c.now && c.now < 12).slice(0, 12);
+  expect(quiet.length).toBeGreaterThan(3);
+  for (const period of ['90 days', '30 days']) {
+    await page.getByRole('button', { name: period }).click();
+    for (const c of quiet) {
+      await card(page, 'p1').locator('select').selectOption(c.id);
+      expect(await repeats('p1'), `${c.name}, ${period}`).toEqual([]);
+    }
+  }
+  expect(await card(page, 'h3').locator('text.ax').allTextContents()).toEqual(['0%', '20%', '40%', '60%', '80%', '100%']);
+});
+
+for (const width of [360, 720, 1200]) {
+  test(`names on the map of rivalries don't overlap at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page);
+    await drawAll(page);
+    for (const period of ['30 days', '90 days', 'All']) {
+      await page.getByRole('button', { name: period, exact: true }).click();
+      const clashes = await card(page, 'r5').locator('svg').evaluate((s) => {
+        const box = s.getBoundingClientRect(), b = [...s.querySelectorAll('text')].map((t) => ({ n: t.textContent, r: t.getBoundingClientRect() }));
+        const out = b.filter(({ r }) => r.left < box.left - 8 || r.right > box.right + 8 || r.bottom > box.bottom + 2).map(({ n }) => `${n} sticks out`);
+        // 2px of slack: line boxes are taller than the letters
+        b.forEach((p, i) => b.slice(i + 1).forEach((q) => {
+          if (Math.min(p.r.right, q.r.right) - Math.max(p.r.left, q.r.left) > 2 && Math.min(p.r.bottom, q.r.bottom) - Math.max(p.r.top, q.r.top) > 2) out.push(`${p.n} / ${q.n}`);
+        }));
+        return out;
+      });
+      expect(clashes, period).toEqual([]);
+    }
+  });
+}

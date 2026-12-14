@@ -51,10 +51,10 @@ export const cards = [
       return `After a week ${percent(curve[7])} are still held.` + (ended ? ` Of the ${num(ended)} captures that ended, ${num(back)} went straight back to the club that had just lost the hexagon.` : '');
     },
     draw(el, { m, w }) {
-      const v = m.survival.curve, h = 250, x = d3.scaleLinear([0, v.length - 1], [44, w - 14]), y = d3.scaleLinear([0, 1], [h - 40, 10]);
-      const steps = `M${x(0)},${y(1)}` + v.slice(1).map((p, i) => `H${x(i + 1)}V${y(p)}`).join(''), slot = x(1) - x(0);
-      el.innerHTML = svg(w, h, yAxis(y, w, 40, 4, percent) + `<path d="${steps}V${y(0)}H${x(0)}Z" fill="var(--o)" opacity=".1"/><path d="${steps}" fill="none" stroke="var(--o)" stroke-width="2"/>`
-        + [7, 14, 28].map((d) => `<circle cx="${x(d)}" cy="${y(v[d])}" r="4" fill="var(--o)"/>${text(x(d), y(v[d]) - 10, percent(v[d]), 'middle', 's')}`).join('')
+      const v = m.survival.curve, h = 250, x = d3.scaleLinear([0, v.length - 1], [44, w - 14]), y = d3.scaleLinear([0, 100], [h - 40, 10]), at = (p) => y(100 * p);
+      const steps = `M${x(0)},${at(1)}` + v.slice(1).map((p, i) => `H${x(i + 1)}V${at(p)}`).join(''), slot = x(1) - x(0);
+      el.innerHTML = svg(w, h, yAxis(y, w, 40, 4, (t) => `${t}%`) + `<path d="${steps}V${y(0)}H${x(0)}Z" fill="var(--o)" opacity=".1"/><path d="${steps}" fill="none" stroke="var(--o)" stroke-width="2"/>`
+        + [7, 14, 28].map((d) => `<circle cx="${x(d)}" cy="${at(v[d])}" r="4" fill="var(--o)"/>${text(x(d), at(v[d]) - 10, percent(v[d]), 'middle', 's')}`).join('')
         + d3.range(0, v.length, 7).map((d) => text(x(d), h - 22, d, 'middle')).join('') + text(w, h - 4, 'Days after the takeover', 'end')
         + v.map((p, d) => rect(x(d) - slot / 2, 0, slot, h - 40, 'transparent', 0, tip(`Day ${d}\n${percent(p)} still held`))).join(''));
       return { head: ['Days', 'Still held'], rows: v.map((p, d) => [d, percent(p)]) };

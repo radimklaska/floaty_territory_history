@@ -20,11 +20,16 @@ export const text = (x, y, s, anchor = 'start', cls = '') => `<text x="${x}" y="
 export const rect = (x, y, w, h, fill, rx = 0, more = '') => `<rect x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" rx="${rx}" fill="${fill}" ${more}/>`;
 export const EMPTY = '<p class="broken">No takeovers in this period.</p>';
 
+const ruler = document.createElement('canvas').getContext('2d');
+ruler.font = '12px system-ui,sans-serif';
+export const textWidth = (s) => ruler.measureText(s).width;
+
 // columns growing up or down from a baseline, rounded at the far end
 export const up = (x, y, w, h) => { const r = Math.min(4, h, w / 2); return h > 0 ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z` : ''; };
 export const down = (x, y, w, h) => { const r = Math.min(4, h, w / 2); return h > 0 ? `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z` : ''; };
 
-export const yAxis = (y, w, left, n = 4, format = num) => y.ticks(n).map((t) => `<line x1="${left}" x2="${w}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/>` + text(left - 6, y(t) + 4, format(t), 'end')).join('');
+// Everything here is counted in whole hexagons, clubs or percent: a tick at 4.5 would be labelled 5.
+export const yAxis = (y, w, left, n = 4, format = num) => y.ticks(n).filter(Number.isInteger).map((t) => `<line x1="${left}" x2="${w}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/>` + text(left - 6, y(t) + 4, format(t), 'end', 'ax')).join('');
 
 // x for a day index, placed by its date, so a missing snapshot leaves a gap.
 // x.step is the width of one day, x.axis(y) the date labels.

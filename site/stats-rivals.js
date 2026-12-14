@@ -1,7 +1,7 @@
 // Stats page: "Who is fighting whom?" Takeovers only; "lost" in R6 also counts cells
 // that became unclaimed.
 import { rivalries, dateText } from './stats-data.js';
-import { esc, num, plural, cut, fit, key, tip, svg, text, rect, yAxis, xTime, line, hits, BLUES, levels, levelKey, shade, EMPTY } from './stats-draw.js';
+import { esc, num, plural, cut, fit, key, tip, svg, text, rect, yAxis, xTime, line, hits, BLUES, levels, levelKey, shade, textWidth, EMPTY } from './stats-draw.js';
 
 const { d3 } = window;
 const pairTip = ({ a, b, x, y }) => `${a.name} took ${num(x)}\n${b.name} took ${num(y)}`;
@@ -114,19 +114,34 @@ export const cards = [
     draw(el, { m, w, base }) {
       const pairs = rivalries(m, base).slice(0, 25), clubs = clubsOf(pairs);
       if (!clubs.length) { el.innerHTML = EMPTY; return undefined; }
-      const small = w < 600, h = small ? 560 : 430, side = small ? 40 : 80, total = (p) => p.x + p.y;
-      const nodes = clubs.map((club, i) => ({ club, x: w / 2 + Math.cos(i * 2.4) * w / 4, y: h / 2 + Math.sin(i * 2.4) * h / 4, size: d3.sum(pairs, (p) => (p.a === club || p.b === club ? total(p) : 0)) }));
+      const small = w < 600, total = (p) => p.x + p.y;
+      const nodes = clubs.map((club) => ({ club, name: cut(club.name, small ? 11 : 20), size: d3.sum(pairs, (p) => (p.a === club || p.b === club ? total(p) : 0)) }));
+      const radius = d3.scaleSqrt([0, d3.max(nodes, (n) => n.size)], [4, 11]), LABEL = 18, GAP = 6;
+      // each club needs room for its dot and the name under it; the card grows until they fill under half of it
+      for (const n of nodes) { n.r = radius(n.size); n.half = Math.max(n.r, textWidth(n.name) / 2); }
+      const h = Math.max(430, Math.round(d3.sum(nodes, (n) => (2 * n.half + GAP) * (2 * n.r + LABEL + GAP)) / w / 0.45));
+      nodes.forEach((n, i) => { n.x = w / 2 + Math.cos(i * 2.4) * w / 4; n.y = h / 2 + Math.sin(i * 2.4) * h / 4; });
+      const keepInside = () => { for (const n of nodes) { n.x = Math.max(n.half, Math.min(w - n.half, n.x)); n.y = Math.max(n.r + 2, Math.min(h - n.r - LABEL, n.y)); } };
       const links = pairs.map((p) => ({ p, source: clubs.indexOf(p.a), target: clubs.indexOf(p.b) }));
+      const widest = d3.scaleSqrt([0, d3.max(pairs, total)], [1, 12]);
       const sim = d3.forceSimulation(nodes).force('link', d3.forceLink(links).distance(small ? 50 : 85)).force('charge', d3.forceManyBody().strength(small ? -110 : -260))
         .force('collide', d3.forceCollide(small ? 34 : 62)).force('x', d3.forceX(w / 2).strength(small ? 0.12 : 0.045)).force('y', d3.forceY(h / 2).strength(small ? 0.05 : 0.11)).stop();
-      for (let i = 0; i < 300; i++) {
-        sim.tick();
-        for (const n of nodes) { n.x = Math.max(side, Math.min(w - side, n.x)); n.y = Math.max(12, Math.min(h - 24, n.y)); }
+      for (let i = 0; i < 300; i++) { sim.tick(); keepInside(); }
+      // then push apart any two that still touch, along the shorter way out
+      for (let i = 0, touching = true; touching && i < 500; i++) {
+        touching = false;
+        nodes.forEach((p, k) => nodes.slice(k + 1).forEach((q) => {
+          const dx = q.x - p.x, dy = (q.y - q.r) - (p.y - p.r);
+          const overX = p.half + q.half + GAP - Math.abs(dx), overY = (dy < 0 ? 2 * q.r : 2 * p.r) + LABEL + GAP - Math.abs(dy);
+          if (overX <= 0.5 || overY <= 0.5) return;
+          touching = true;
+          if (overX < overY) { const by = (dx < 0 ? -overX : overX) / 2; p.x -= by; q.x += by; } else { const by = (dy < 0 ? -overY : overY) / 2; p.y -= by; q.y += by; }
+        }));
+        keepInside();
       }
-      const widest = d3.scaleSqrt([0, d3.max(pairs, total)], [1, 12]), radius = d3.scaleSqrt([0, d3.max(nodes, (n) => n.size)], [4, 11]);
       el.innerHTML = svg(w, h, links.map(({ p, source, target }) => `<line x1="${source.x}" y1="${source.y}" x2="${target.x}" y2="${target.y}" stroke="var(--o)" stroke-opacity=".65" stroke-width="${widest(total(p))}" ${tip(pairTip(p))}/>`).join('')
-        + nodes.map(({ club, x, y, size }) => `<circle cx="${x}" cy="${y}" r="${radius(size)}" fill="var(--fg)" stroke="var(--panel)" stroke-width="2" ${tip(`${club.name}\n${plural(size, 'hexagon')} changed hands`)}/>`
-          + `<text x="${x}" y="${y + radius(size) + 13}" text-anchor="middle" class="s" style="paint-order:stroke;stroke:var(--panel);stroke-width:4px">${esc(cut(club.name, small ? 11 : 20))}</text>`).join(''));
+        + nodes.map(({ club, name, x, y, r, size }) => `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--fg)" stroke="var(--panel)" stroke-width="2" ${tip(`${club.name}\n${plural(size, 'hexagon')} changed hands`)}/>`
+          + `<text x="${x}" y="${y + r + 13}" text-anchor="middle" class="s" style="paint-order:stroke;stroke:var(--panel);stroke-width:4px">${esc(name)}</text>`).join(''));
       return pairRows(pairs);
     },
   },
