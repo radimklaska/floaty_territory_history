@@ -61,6 +61,15 @@
   .tiles b { display:block; font-size:32px; line-height:1.15; font-weight:650; }
   .tiles span { display:block; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
 
+  /* the bar race: rows move with a transform, bars grow from the left */
+  .race { position:relative; overflow:hidden; font-size:14px; }
+  .race > div { position:absolute; inset:0 0 auto; height:32px; transition:transform .25s linear, opacity .25s; }
+  .race span { position:absolute; left:0; top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:right; }
+  .race .bar { position:absolute; top:5px; height:22px; background:var(--b); border-radius:0 4px 4px 0; transition:width .25s linear; }
+  .race em { position:absolute; top:5px; font-style:normal; color:var(--muted); transition:left .25s linear; }
+  input[type=range] { flex:1 1 140px; padding:0; accent-color:var(--accent); background:none; }
+  .row strong { min-width:58px; }
+
   details { font-size:14px; }
   summary { cursor:pointer; color:var(--muted); padding:8px 0; }
   .scroll { overflow:auto; max-height:300px; }

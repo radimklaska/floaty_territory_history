@@ -15,6 +15,7 @@
 import { decode, baseIndex, dailyTotals, sinceText, parseHash } from './stats-data.js';
 import { esc, table, initTooltip } from './stats-draw.js';
 import { top, cards as world } from './stats-world.js';
+import { cards as clubs } from './stats-clubs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -29,6 +30,7 @@ const DATA = (() => {
 const PERIODS = [[30, '30 days'], [90, '90 days'], [Infinity, 'All']];
 const SECTIONS = [
   { id: 'growth', link: 'Growth', title: 'Is Floaty growing?', text: 'The whole world, all clubs together.', cards: world },
+  { id: 'clubs', link: 'Clubs', title: 'Who is winning?', text: 'Who holds the most, who grows fastest, and who rides every day.', cards: clubs },
 ];
 const ALL = [top, ...SECTIONS.flatMap((s) => s.cards)];
 const state = { period: 90 };

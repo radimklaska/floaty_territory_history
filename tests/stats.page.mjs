@@ -11,7 +11,8 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { baseIndex, decode, sinceText } from '../site/stats-data.js';
 
-const CARDS = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6'];
+const CARDS = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
+  'c1', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c11', 'c10'];
 
 const STATS = JSON.parse(fs.readFileSync('stats.json', 'utf8'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' };
@@ -59,7 +60,7 @@ for (const width of [360, 720, 1200]) {
     await drawAll(page);
     expect(await page.locator('.card').evaluateAll((a) => a.map((c) => c.id.slice(2)))).toEqual(CARDS);
     for (const id of CARDS) {
-      await expect(card(page, id).locator('.viz :is(svg, table, .tiles)').first()).toBeVisible();
+      await expect(card(page, id).locator('.viz :is(svg, table, .tiles, .race)').first()).toBeVisible();
       expect(await card(page, id).innerHTML(), id).not.toMatch(/NaN|undefined|Infinity|null/);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -135,4 +136,67 @@ test('a tooltip follows the pointer', async ({ page }) => {
   await drawAll(page);
   await card(page, 'w4').locator('[data-tip^="Sat"]').hover();
   await expect(page.locator('#tip')).toContainText('hexagons on average');
+});
+
+// ---------- Who is winning? ----------
+test('the race plays, pauses and follows the slider', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  const race = card(page, 'c3'), slider = race.getByRole('slider'), last = STATS.days.length - 1;
+  await expect(slider).toHaveValue(String(last));                        // starts on the last day
+  const leader = await race.locator('.race > div').evaluateAll((a) => a.find((d) => d.dataset.place === '0').textContent);
+  await race.getByRole('button', { name: 'Play' }).click();              // from the end: starts over
+  await expect.poll(async () => +(await slider.inputValue())).toBeLessThan(last - 5);
+  await expect.poll(async () => +(await slider.inputValue())).toBeGreaterThan(2);
+  await race.getByRole('button', { name: 'Pause' }).click();
+  const paused = await slider.inputValue();
+  await page.waitForTimeout(600);
+  expect(await slider.inputValue()).toBe(paused);
+  await slider.fill(String(last));
+  expect(await race.locator('.race > div').evaluateAll((a) => a.find((d) => d.dataset.place === '0').textContent)).toBe(leader);
+});
+
+test('race bars are as long as the gains, beside small swatches', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await drawAll(page);
+  const rows = await card(page, 'c3').locator('.race > div').evaluateAll((a) => a.filter((d) => d.dataset.place >= 0).map((d) => ({
+    gain: +d.querySelector('em').textContent.replace(/[^\d]/g, ''), bar: d.querySelector('.bar')?.getBoundingClientRect().width, swatch: d.querySelector('.sw').getBoundingClientRect().width,
+  })));
+  expect(rows).toHaveLength(10);
+  const best = rows.reduce((a, b) => (b.gain > a.gain ? b : a));
+  for (const r of rows) { expect(r.swatch).toBe(11); expect(r.bar / best.bar).toBeCloseTo(r.gain / best.gain, 1); }
+});
+
+test('the race jumps with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await drawAll(page);
+  expect(await card(page, 'c3').locator('.race > div').first().evaluate((e) => getComputedStyle(e).transitionProperty)).toBe('none');
+});
+
+test('a period change stops a running race', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  await card(page, 'c3').getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: '30 days' }).click();
+  await expect(card(page, 'c3').getByRole('button', { name: 'Play' })).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(card(page, 'c3').getByRole('slider')).toHaveValue(String(STATS.days.length - 1));
+});
+
+test('titles follow the period', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  await page.getByRole('button', { name: '30 days' }).click();
+  await expect(card(page, 'c4').locator('h3')).toHaveText('Growth in the last 30 days');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(card(page, 'c4').locator('h3')).toHaveText(`Growth ${sinceText(decode(STATS), Infinity)}`);
+});
+
+test('clubs without hexagons are not counted among the others', async ({ page }) => {
+  await open(page);
+  await drawAll(page);
+  const holding = STATS.clubs.filter((c) => c.now).length;
+  await expect(card(page, 'c8')).toContainText(`${holding - 60} other clubs`);
 });
