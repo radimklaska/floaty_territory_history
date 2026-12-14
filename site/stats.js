@@ -16,6 +16,7 @@ import { decode, baseIndex, dailyTotals, sinceText, parseHash } from './stats-da
 import { esc, table, initTooltip } from './stats-draw.js';
 import { top, cards as world } from './stats-world.js';
 import { cards as clubs } from './stats-clubs.js';
+import { cards as rivals } from './stats-rivals.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,9 +32,10 @@ const PERIODS = [[30, '30 days'], [90, '90 days'], [Infinity, 'All']];
 const SECTIONS = [
   { id: 'growth', link: 'Growth', title: 'Is Floaty growing?', text: 'The whole world, all clubs together.', cards: world },
   { id: 'clubs', link: 'Clubs', title: 'Who is winning?', text: 'Who holds the most, who grows fastest, and who rides every day.', cards: clubs },
+  { id: 'rivalries', link: 'Rivalries', title: 'Who is fighting whom?', text: (m) => `${m.survival.captures.toLocaleString('en-US')} takeovers so far.`, cards: rivals },
 ];
 const ALL = [top, ...SECTIONS.flatMap((s) => s.cards)];
-const state = { period: 90 };
+const state = { period: 90, duel: null };
 let m, totals;
 
 const cardEl = (card) => $(`g-${card.id.toLowerCase()}`);

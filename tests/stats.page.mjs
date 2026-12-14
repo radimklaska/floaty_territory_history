@@ -9,10 +9,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { baseIndex, decode, sinceText } from '../site/stats-data.js';
+import { baseIndex, decode, rivalries, sinceText } from '../site/stats-data.js';
 
 const CARDS = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
-  'c1', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c11', 'c10'];
+  'c1', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c11', 'c10',
+  'r7', 'r4', 'r6', 'r1', 'r2', 'r5'];
 
 const STATS = JSON.parse(fs.readFileSync('stats.json', 'utf8'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' };
@@ -199,4 +200,44 @@ test('clubs without hexagons are not counted among the others', async ({ page })
   await drawAll(page);
   const holding = STATS.clubs.filter((c) => c.now).length;
   await expect(card(page, 'c8')).toContainText(`${holding - 60} other clubs`);
+});
+
+// ---------- Who is fighting whom? ----------
+const M = decode(STATS);
+const pairName = (p) => `${p.a.name} vs ${p.b.name}`;
+const chosen = (page) => card(page, 'r4').locator('select').evaluate((s) => s.selectedOptions[0].textContent);
+
+for (const how of ['click', 'Enter']) {
+  test(`a rivalry opens its tug of war (${how})`, async ({ page }) => {
+    await open(page);
+    await drawAll(page);
+    const third = card(page, 'r7').getByRole('button').nth(2), pair = rivalries(M, baseIndex(M.days.map((d) => d.date), 90))[2];
+    if (how === 'click') await third.click(); else { await third.focus(); await page.keyboard.press('Enter'); }
+    expect(await chosen(page)).toBe(pairName(pair));
+    await expect(card(page, 'r4').locator('h3')).toBeInViewport();
+  });
+}
+
+test('a period without takeovers says so', async ({ page }) => {
+  await withStats(page, (s) => { s.takeovers = []; });
+  await open(page);
+  await drawAll(page);
+  for (const id of ['r7', 'r4', 'r1', 'r2', 'r5']) await expect(card(page, id).locator('.viz'), id).toHaveText('No takeovers in this period.');
+});
+
+test('the chosen rivalry survives a period change', async ({ page }) => {
+  // one old feud, then 13 stronger ones in the last week
+  await withStats(page, (s) => {
+    const last = s.days.length - 1;
+    s.takeovers = [[1, 0, 1, 500], ...Array.from({ length: 13 }, (_, k) => [last, 2 + 2 * k, 3 + 2 * k, 20 + k])];
+  });
+  await open(page);
+  await drawAll(page);
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await card(page, 'r4').locator('select').selectOption({ index: 0 });
+  const name = await chosen(page);
+  expect(name).toBe(`${M.clubs[1].name} vs ${M.clubs[0].name}`);
+  await page.getByRole('button', { name: '30 days' }).click();
+  expect(await chosen(page)).toBe(name);
+  await expect(card(page, 'r4').locator('svg')).toBeVisible();
 });
