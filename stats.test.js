@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as h3 from 'h3-js';
-import { buildStats, baseIndex } from './stats.js';
+import { buildStats, baseIndex, statsText, writeStats } from './stats.js';
 
 const PRG = h3.gridDisk(h3.latLngToCell(50.08, 14.43, 8), 2);          // 19 cells around Prague
 const TPE = h3.latLngToCell(25.03, 121.56, 8), MIA = h3.latLngToCell(25.77, -80.19, 8), TAMPA = h3.latLngToCell(27.95, -82.46, 8);
@@ -94,4 +94,98 @@ test('baseIndex counts days, not snapshots', () => {
   assert.equal(baseIndex(d, 5), 1);                                      // 10-04 is missing: the one before
   assert.equal(baseIndex(d, 90), 0);
   assert.equal(baseIndex(d, Infinity), 0);
+});
+
+// one cell's owner per date; null = unclaimed
+const oneCell = (owners, h = PRG[0]) => Object.entries(owners).map(([date, id]) => day(date, id ? { [id]: [h] } : {}));
+
+test('survival counts captures, and who got the hexagon back', () => {
+  const { survival } = buildStats(oneCell({
+    '2026-10-08': 'a', '2026-10-09': 'b', '2026-10-10': 'b', '2026-10-11': 'a', '2026-10-12': 'c', '2026-10-13': 'c', '2026-10-14': null,
+  }));
+  const { curve, ...counts } = survival;
+  assert.deepEqual(counts, { captures: 3, ended: 3, back: 1 });          // they lasted 2, 1 and 2 days
+  assert.deepEqual(curve.slice(0, 4), [1, 0.6667, 0, 0]);
+  assert.equal(curve.length, 43);
+});
+
+test('survival measures days, also across a missing snapshot', () => {
+  const { curve } = buildStats(oneCell({ '2026-10-08': 'a', '2026-10-09': 'b', '2026-10-12': 'a' })).survival;
+  assert.deepEqual(curve.slice(0, 4), [1, 1, 1, 0]);
+});
+
+test('survival: captures still held only count while they were watched', () => {
+  const s = buildStats(oneCell({ '2026-10-08': 'a', '2026-10-09': 'b', '2026-10-10': 'b' })).survival;
+  assert.deepEqual([s.captures, s.ended, s.back, s.curve[1], s.curve[42]], [1, 0, 0, 1, 1]);
+  assert.equal(buildStats(oneCell({ '2026-10-08': 'a' })).survival.curve[42], 1);       // no captures at all
+});
+
+test('hexes: most changes of owner in the last 90 days, history clipped to them', () => {
+  const days = [
+    day('2026-06-01', { a: [PRG[0], PRG[1]] }),
+    day('2026-06-02', { b: [PRG[0]], a: [PRG[1]] }),                     // too long ago to count
+    day('2026-07-10', { b: [PRG[0]], a: [PRG[1]] }),                     // 90 days before the last one
+    day('2026-10-06', { a: [PRG[0], PRG[1], PRG[2]] }),                  // PRG[2]: a first claim, no change of owner
+    day('2026-10-07', { b: [PRG[0], PRG[2]], a: [PRG[1]] }),
+    day('2026-10-08', { a: [PRG[0], PRG[1]], b: [PRG[2]] }),
+  ];
+  const { hexes } = buildStats(days);
+  assert.deepEqual(hexes.map(({ h, changes, o }) => ({ h, changes, o })), [
+    { h: PRG[0], changes: 3, o: [[2, 1], [3, 0], [4, 1], [5, 0]] },
+    { h: PRG[2], changes: 1, o: [[3, 0], [4, 1]] },
+  ]);
+  assert.deepEqual(hexes[0].at, h3.cellToLatLng(PRG[0]).map((v) => +v.toFixed(4)));
+});
+
+test('hexes: at most 14, ties in H3 order', () => {
+  const { hexes } = buildStats([day('2026-10-08', { a: PRG }), day('2026-10-09', { b: PRG })]);
+  assert.deepEqual(hexes.map((x) => x.h), [...PRG].sort().slice(0, 14));
+});
+
+test('topHex covers the whole history, and is null when nothing changed owner', () => {
+  const s = buildStats([...oneCell({ '2026-01-01': 'a', '2026-01-02': 'b' }), ...oneCell({ '2026-10-08': 'b' })]);
+  assert.deepEqual([s.topHex.h, s.topHex.changes], [PRG[0], 1]);
+  assert.deepEqual(s.hexes, []);
+  assert.equal(buildStats(oneCell({ '2026-10-08': 'a' })).topHex, null);
+});
+
+test('world groups cells by resolution 3 parent', () => {
+  const { world } = buildStats([
+    day('2026-11-19', { a: [PRG[0], PRG[1]] }),
+    day('2026-11-20', { a: [PRG[0], PRG[2]], b: [PRG[1]], tw: [TPE] }),  // a claim, a takeover, a revealed cell
+    day('2026-11-21', { a: [PRG[0]], b: [PRG[1]], tw: [TPE] }),          // PRG[2] unclaimed: not a change here
+  ]);
+  const at = (h) => h3.cellToLatLng(h3.cellToParent(h, 3)).map((v) => +v.toFixed(1));
+  assert.deepEqual(world.find((w) => w[3] > 0), [...at(PRG[0]), 3, 2]);
+  assert.deepEqual(world.find((w) => w[3] === 0), [...at(TPE), 1, 0]);
+  assert.equal(world.length, 2);
+});
+
+test('statsText is valid JSON with one club per line', () => {
+  const s = buildStats([day('2026-10-08', { a: [PRG[0]], b: [PRG[1]] }), day('2026-10-09', { a: [PRG[0], PRG[1]] })]);
+  const text = statsText(s);
+  assert.deepEqual(JSON.parse(text), s);
+  assert.equal(text.split('\n').filter((l) => l.includes('"name":')).length, 2);
+  assert.ok(text.endsWith('}\n'));
+  assert.deepEqual(JSON.parse(statsText(buildStats(oneCell({ '2026-10-08': 'a' })))).takeovers, []);
+});
+
+test('writeStats reads the days in index.json and leaves no .tmp', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'floaty-stats-'));
+  const days = oneCell({ '2026-10-08': 'a', '2026-10-09': 'b' });
+  fs.mkdirSync(path.join(dir, 'daily/2026'), { recursive: true });
+  for (const d of days) fs.writeFileSync(path.join(dir, `daily/2026/${d.date}.json`), JSON.stringify(d.doc));
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({ days: days.map((d) => ({ date: d.date, file: `daily/2026/${d.date}.json` })) }));
+  assert.deepEqual(writeStats(dir), { clubs: 2, bytes: fs.statSync(path.join(dir, 'stats.json')).size });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'stats.json'), 'utf8')), buildStats(days));
+  assert.ok(!fs.existsSync(path.join(dir, 'stats.json.tmp')));
+});
+
+test('the real history up to 2026-12-14', { skip: !fs.existsSync('index.json') }, () => {
+  const days = JSON.parse(fs.readFileSync('index.json', 'utf8')).days.filter((d) => d.date <= '2026-12-14');
+  const s = buildStats(days.map((d) => ({ date: d.date, doc: () => JSON.parse(fs.readFileSync(d.file, 'utf8')) })));
+  assert.equal(s.clubs.reduce((n, c) => n + c.fix, 0), 759);
+  assert.deepEqual([s.survival.captures, s.survival.ended, s.survival.back], [2876, 831, 769]);
+  assert.deepEqual([s.topHex.h, s.topHex.changes], ['8844ccc943fffff', 10]);
+  for (const c of s.clubs) assert.equal(adds(c), c.now, c.name);
 });
