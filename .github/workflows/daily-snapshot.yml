@@ -33,6 +33,7 @@ jobs:
       - name: Build stats.json
         id: stats
         continue-on-error: true   # the snapshot is committed either way; the last step reports it
+        timeout-minutes: 5        # a hang must not use up the job before the commit
         run: node --test stats.test.js && node stats.js
       - name: Commit and push
         run: |
