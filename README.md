@@ -70,6 +70,34 @@ To try it locally, serve the repo root and point it at the local data:
 
 ```bash
 python3 -m http.server 8000   # then open http://localhost:8000/site/?data=../
+                              # or http://localhost:8000/site/stats.html?data=../
+```
+
+## Stats page
+
+**Live: <https://floaty.klaska.net/stats>**
+
+Graphs of the whole history on one page: how the world grows, which clubs lead,
+who fights whom, the most fought-over hexagons, and a profile of every club.
+
+- **Period:** 30 days, 90 days or everything. Graphs that always show the same
+  span say so (the total, the last 7 days, the last 90).
+- **Links:** `stats#rivalries` opens a section (`growth`, `clubs`, `rivalries`,
+  `hexagons`, `my-club`), `stats#c=<clubId>` a club's profile. The map links to the
+  profile of the selected club.
+- **Numbers:** most graphs have their figures in a table under *Show numbers*.
+- **The fix of 2026-11-20:** 759 cells the scraper had missed until then count as
+  held from the start, so they are not new claims. Only the total keeps the step.
+- **Riding days:** a snapshot runs just after midnight UTC and mostly shows the day
+  before, so the calendar uses that day.
+
+It downloads only `stats.json`, which the daily Action rebuilds. The calculations
+are in `site/stats-data.js` (tests: `npm test`), the graphs in `site/stats-*.js`,
+drawn with d3. To test the page in a browser:
+
+```bash
+npm ci && npx playwright install chromium
+npm run test:page
 ```
 
 ## Files
@@ -81,7 +109,7 @@ python3 -m http.server 8000   # then open http://localhost:8000/site/?data=../
 | `index.json` | every day on file with its totals (the web map's date list) |
 | `changes.json` | per cell, the dates its owner changed (claimed, taken, or unclaimed); rebuilt from `daily/` on every run by `changes.js` |
 | `stats.json` | club histories, takeovers and fought-over cells in one small file; rebuilt from `daily/` on every run by `stats.js`, which describes the format |
-| `site/` | the web map |
+| `site/` | the web map and the stats page |
 
 Each file is pretty-printed, with clubs sorted by id and one cell per line, so
 diffs stay readable. Files over 1 MB show as "View raw" on GitHub.

@@ -543,7 +543,10 @@ map.on('click', (e) => {
 function setFocus(club, fit) {
   focus = club;
   $('focus').hidden = !club;
-  if (club) $('focus').querySelector('b').textContent = club.name;
+  if (club) {
+    $('focus').querySelector('b').textContent = club.name;
+    $('clubstats').href = `stats#c=${encodeURIComponent(club.id)}`;
+  }
   renderClubs();
   if (cur) renderTotals();
   grid.redraw();

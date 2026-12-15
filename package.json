@@ -6,7 +6,8 @@
   "description": "Daily snapshots of Floaty club territory (claimed H3 hexagons) for the whole world",
   "scripts": {
     "snapshot": "node snapshot.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:page": "playwright test -c playwright.stats.config.mjs"
   },
   "engines": {
     "node": ">=22"
