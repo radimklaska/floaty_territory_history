@@ -80,6 +80,7 @@ python3 -m http.server 8000   # then open http://localhost:8000/site/?data=../
 | `latest.json` | the newest snapshot; `git log -p latest.json` is a day-by-day diff of which cells changed hands |
 | `index.json` | every day on file with its totals (the web map's date list) |
 | `changes.json` | per cell, the dates its owner changed (claimed, taken, or unclaimed); rebuilt from `daily/` on every run by `changes.js` |
+| `stats.json` | club histories, takeovers and fought-over cells in one small file; rebuilt from `daily/` on every run by `stats.js`, which describes the format |
 | `site/` | the web map |
 
 Each file is pretty-printed, with clubs sorted by id and one cell per line, so
@@ -156,6 +157,8 @@ each hour.
    run fails.
 5. updates `index.json` and rebuilds `changes.json` from all the daily files
    (`changes.js`).
+6. rebuilds `stats.json` the same way (`stats.js`). If this step fails, the
+   snapshot is still committed and the run ends red.
 
 That's about 3,400 requests once a day.
 
@@ -166,6 +169,7 @@ npm ci
 npm test
 node snapshot.js            # writes daily/…, latest.json, index.json and changes.json here
 node changes.js             # only rebuild changes.json from daily/
+node stats.js               # rebuild stats.json from daily/
 node snapshot.js /tmp/out   # or somewhere else
 ```
 
