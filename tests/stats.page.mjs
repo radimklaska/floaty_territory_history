@@ -382,7 +382,12 @@ test('the map links to the stats, and to the selected club\'s profile', async ({
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`${origin}/?data=/data/#c=${CZ.id}`);
   const side = page.locator('#side'), profile = side.getByRole('link', { name: 'Club stats' });
-  await expect(side.getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('href', 'stats');
+  const go = side.getByRole('link', { name: 'Statistics & graphs' });     // a blue button between the texts and the dates
+  await expect(go).toHaveAttribute('href', 'stats');
+  await expect(go).toHaveCSS('background-color', 'rgb(78, 161, 255)');
+  const [sub, button, dates] = await Promise.all([side.locator('.sub'), go, page.locator('#date')].map((l) => l.boundingBox()));
+  expect(button.y).toBeGreaterThanOrEqual(sub.y + sub.height);
+  expect(button.y + button.height).toBeLessThanOrEqual(dates.y);
   await expect(profile).toHaveAttribute('href', `stats#c=${CZ.id}`);
   await page.locator('#clubs li', { hasText: VX.name }).first().click();
   await expect(profile).toHaveAttribute('href', `stats#c=${VX.id}`);

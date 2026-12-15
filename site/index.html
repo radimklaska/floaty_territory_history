@@ -29,6 +29,10 @@
   button { cursor:pointer; }
   button:disabled { opacity:.4; cursor:default; }
   .row { display:flex; gap:6px; align-items:center; }
+  /* the way to the stats page: a link that looks like the main button */
+  a.go { display:block; text-align:center; background:var(--accent); color:#06121f; border-radius:7px; padding:8px 9px;
+    font:600 13px system-ui,sans-serif; text-decoration:none; }
+  a.go:hover { background:#6fb3ff; }
   #date { flex:1; min-width:0; cursor:pointer; }
   .stats { color:var(--muted); font-size:12px; }
   .stats b { color:var(--fg); }
@@ -116,7 +120,8 @@
       <button id="collapse" title="Hide panel" style="padding:3px 9px">«</button>
     </div>
     <p class="sub">Hexagons claimed by <a href="https://floaty-app.com/">Floaty</a> clubs, snapshotted daily.
-      <a href="stats">Stats</a> · <a href="https://github.com/radimklaska/floaty_territory_history">Data &amp; source</a></p>
+      <a href="https://github.com/radimklaska/floaty_territory_history">Data &amp; source</a></p>
+    <a class="go" href="stats">Statistics &amp; graphs</a>
     <div class="row">
       <button id="prev" title="Previous day">◀</button>
       <select id="date" title="Snapshot date (UTC)"></select>
