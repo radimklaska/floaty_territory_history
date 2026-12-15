@@ -42,33 +42,25 @@ export function dailyTotals(model) {
 
 // Cells claimed or taken per riding day. A snapshot runs around 00:45 UTC and mostly
 // shows the day before, so its changes belong to the date halfway to the previous one.
-// One entry per calendar date: `total` is null where no snapshot covers it, and `normal`
-// is false unless it's one interval of about a day.
+// One entry per calendar date: `total` is null where no snapshot covers it.
 export function ridingDays(model, base) {
   const { claimed, taken } = dailyTotals(model);
   const byDate = new Map();
   for (let d = base + 1; d < model.days.length; d++) {
     const from = Date.parse(model.days[d - 1].takenAt), to = Date.parse(model.days[d].takenAt);
-    const date = new Date((from + to) / 2).toISOString().slice(0, 10), hours = (to - from) / 36e5;
-    const same = byDate.get(date);
-    byDate.set(date, { total: (same?.total ?? 0) + claimed[d] + taken[d], normal: !same && hours >= 20 && hours <= 28 });
+    const date = new Date((from + to) / 2).toISOString().slice(0, 10);
+    byDate.set(date, { total: (byDate.get(date)?.total ?? 0) + claimed[d] + taken[d] });
   }
   const dates = [...byDate.keys()], out = [];
   if (!dates.length) return out;
   for (let t = Date.parse(dates[0]); t <= Date.parse(dates.at(-1)); t += DAY) {
     const date = new Date(t).toISOString().slice(0, 10);
-    out.push({ date, ...(byDate.get(date) ?? { total: null, normal: false }) });
+    out.push({ date, ...(byDate.get(date) ?? { total: null }) });
   }
   return out;
 }
 
 export const weekday = (date) => (new Date(date).getUTCDay() + 6) % 7;    // Monday is 0
-
-export function weekdayAverages(model, base) {
-  const days = Array.from({ length: 7 }, () => []);
-  for (const r of ridingDays(model, base)) if (r.normal) days[weekday(r.date)].push(r.total);
-  return days.map((v) => ({ average: v.length ? sum(v) / v.length : null, days: v.length }));
-}
 
 // Pairs of clubs that took cells from each other after day `base`, the fiercest first:
 // a took x from b, b took y from a, x >= y. `key` names the pair whoever leads.

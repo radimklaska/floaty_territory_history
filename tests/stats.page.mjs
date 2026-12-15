@@ -11,7 +11,7 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { baseIndex, decode, defaultClub, rivalries, sinceText } from '../site/stats-data.js';
 
-const CARDS = ['w9', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
+const CARDS = ['w9', 'w1', 'w2', 'w3', 'w5', 'w6',
   'c1', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c11', 'c10',
   'r7', 'r4', 'r6', 'r1', 'r2', 'r5',
   'h1', 'h3', 'p1', 'p2'];
@@ -135,11 +135,35 @@ test('a missed snapshot shows in the calendar', async ({ page }) => {
   await expect(card(page, 'w3').locator('[data-tip*="No snapshot"]')).toHaveCount(1);
 });
 
+test('the calendar spans the page and grows with the history', async ({ page }) => {
+  await withStats(page, (s) => {                                         // a year of daily snapshots
+    const last = Date.parse(s.days.at(-1)[0]);
+    const extra = Array.from({ length: 300 }, (_, i) => new Date(last + (i + 1) * 864e5).toISOString().slice(0, 10));
+    s.days.push(...extra.map((date) => [date, `${date}T00:45:00Z`, s.days.at(-1)[2]]));
+  });
+  await open(page);                                                      // the period stays at 90 days
+  await drawAll(page);
+  const grid = await page.locator('.grid').first().boundingBox(), cal = await card(page, 'w3').boundingBox();
+  expect(cal.width).toBeGreaterThan(grid.width - 2);
+  const cells = card(page, 'w3').locator('rect[data-tip]'), widths = () => cells.evaluateAll((a) => a.map((r) => r.getBoundingClientRect().width));
+  expect(await cells.count()).toBeGreaterThan(360);
+  expect(Math.min(...await widths())).toBeGreaterThan(12);              // a year of weeks still readable at 1200 px
+  await expect(card(page, 'w3').locator('.note')).toContainText('since 8 October');
+  await expect(card(page, 'w3').locator('details tbody tr')).toHaveCount(await cells.count());
+
+  const latest = await cells.last().getAttribute('data-tip');
+  await page.setViewportSize({ width: 360, height: 800 });              // a phone shows the latest weeks that fit
+  await expect(card(page, 'w3').locator('.note')).toContainText(/in the last \d+ weeks/);
+  expect(await cells.count()).toBeLessThan(360);
+  expect(Math.min(...await widths())).toBeGreaterThanOrEqual(7);
+  expect(await cells.last().getAttribute('data-tip')).toBe(latest);
+});
+
 test('a tooltip follows the pointer', async ({ page }) => {
   await open(page);
   await drawAll(page);
-  await card(page, 'w4').locator('[data-tip^="Sat"]').hover();
-  await expect(page.locator('#tip')).toContainText('hexagons on average');
+  await card(page, 'w3').locator('[data-tip*="claimed or taken"]').last().hover();
+  await expect(page.locator('#tip')).toContainText('claimed or taken');
 });
 
 // ---------- Who is winning? ----------

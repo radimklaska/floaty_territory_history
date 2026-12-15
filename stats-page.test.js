@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseIndex as statsBaseIndex } from './stats.js';
 import {
-  decode, baseIndex, growth, streak, dailyTotals, ridingDays, weekdayAverages, rivalries, records,
+  decode, baseIndex, growth, streak, dailyTotals, ridingDays, rivalries, records,
   defaultClub, parseHash, safeColor, sinceText, dateText,
 } from './site/stats-data.js';
 
@@ -31,25 +31,21 @@ test('daily totals over all clubs', () => {
 test('riding day is the UTC date of the midpoint', () => {
   const m = decode(stats([['2026-10-08', '2026-10-08T15:15:00Z'], ['2026-10-09', '2026-10-09T01:12:00Z'], ['2026-10-10', '2026-10-10T01:10:00Z']],
     [{ ev: [[1, 5, 0, 0], [2, 0, 7, 0]] }]));
-  assert.deepEqual(ridingDays(m, 0), [{ date: '2026-10-08', total: 5, normal: false }, { date: '2026-10-09', total: 7, normal: true }]);
-  assert.deepEqual(ridingDays(m, 1), [{ date: '2026-10-09', total: 7, normal: true }]);
+  assert.deepEqual(ridingDays(m, 0), [{ date: '2026-10-08', total: 5 }, { date: '2026-10-09', total: 7 }]);
+  assert.deepEqual(ridingDays(m, 1), [{ date: '2026-10-09', total: 7 }]);
 });
 
-test('a missed snapshot is a gap, and its long interval stays out of the averages', () => {
+test('a missed snapshot is a gap', () => {
   const m = decode(stats(['2026-10-10', '2026-10-11', '2026-10-13'], [{ ev: [[1, 4, 0, 0], [2, 90, 0, 0]] }]));
   assert.deepEqual(ridingDays(m, 0), [
-    { date: '2026-10-10', total: 4, normal: true }, { date: '2026-10-11', total: null, normal: false }, { date: '2026-10-12', total: 90, normal: false },
+    { date: '2026-10-10', total: 4 }, { date: '2026-10-11', total: null }, { date: '2026-10-12', total: 90 },
   ]);
-  const week = weekdayAverages(m, 0);                                    // 2026-10-10 is a Saturday
-  assert.deepEqual(week[5], { average: 4, days: 1 });
-  assert.deepEqual(week[0], { average: null, days: 0 });
-  assert.equal(week.length, 7);
 });
 
-test('two intervals on the same riding day add up and are not normal', () => {
+test('two intervals on the same riding day add up', () => {
   const m = decode(stats([['2026-10-10', '2026-10-10T00:45:00Z'], ['2026-10-10', '2026-10-10T10:00:00Z'], ['2026-10-11', '2026-10-11T00:45:00Z']],
     [{ ev: [[1, 4, 0, 0], [2, 3, 0, 0]] }]));
-  assert.deepEqual(ridingDays(m, 0), [{ date: '2026-10-10', total: 7, normal: false }]);
+  assert.deepEqual(ridingDays(m, 0), [{ date: '2026-10-10', total: 7 }]);
 });
 
 test('baseIndex agrees with stats.js', () => {

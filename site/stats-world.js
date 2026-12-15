@@ -1,5 +1,5 @@
 // Stats page: "Is Floaty growing?" and the headline numbers.
-import { records, ridingDays, weekday, weekdayAverages, dateText, sinceText } from './stats-data.js';
+import { records, ridingDays, weekday, dateText, sinceText } from './stats-data.js';
 import { esc, num, signed, plural, key, tip, svg, text, rect, up, yAxis, xTime, line, hits, barWidth, columns, levels, levelKey, shade } from './stats-draw.js';
 
 const { d3 } = window;
@@ -20,6 +20,15 @@ export const top = {
     ].filter(Boolean).join('')}</div>`;
   },
 };
+
+// The calendar shows every riding day in columns of weeks, Monday on top. When the weeks
+// don't fit at 9 px a column, it keeps the latest ones that do, starting on a Monday.
+function calendar(m, w) {
+  const all = ridingDays(m, 0), off = weekday(all[0].date), weeks = Math.ceil((all.length + off) / 7);
+  const fit = Math.max(1, Math.floor((w - 44) / 9));
+  if (weeks <= fit) return { all, days: all, off, weeks, cut: false };
+  return { all, days: all.slice((weeks - fit) * 7 - off), off: 0, weeks: fit, cut: true };
+}
 
 export const cards = [
   {
@@ -50,11 +59,14 @@ export const cards = [
     },
   },
   {
-    id: 'W3', height: 260, uses: ['period'], title: () => 'Riding calendar',
-    note: ({ label }) => `Hexagons claimed or taken per riding day ${label}.`,
-    draw(el, { m, base, w }) {
-      const days = ridingDays(m, base), limits = levels(days.map((d) => d.total ?? 0)), off = weekday(days[0].date);
-      const weeks = Math.ceil((days.length + off) / 7), s = Math.min(38, (w - 44) / weeks), H = Math.max(20, Math.min(30, s)), gap = s > 8 ? 2 : 1;
+    id: 'W3', wide: true, height: 260, title: () => 'Riding calendar',
+    note({ m, w }) {
+      const { weeks, cut } = calendar(m, w);
+      return `Hexagons claimed or taken per riding day ${cut ? `in the last ${weeks} weeks. A wider screen shows more` : sinceText(m, Infinity)}.`;
+    },
+    draw(el, { m, w }) {
+      const { all, days, off, weeks } = calendar(m, w), limits = levels(days.map((d) => d.total ?? 0));
+      const s = Math.min(38, (w - 44) / weeks), H = Math.max(20, Math.min(30, s)), gap = s > 8 ? 2 : 1;
       const every = Math.ceil(52 / s);
       el.innerHTML = levelKey(limits) + svg(w, 7 * H + 22, WEEKDAYS.map((n, i) => text(0, i * H + H / 2 + 4, n)).join('')
         + days.map(({ date, total }, k) => {
@@ -63,25 +75,7 @@ export const cards = [
             : rect(px, py, s - gap, H - gap, shade(total, limits), Math.min(3, s / 4), tip(`${dateText(date)}\n${plural(total, 'hexagon')} claimed or taken`));
         }).join('')
         + d3.range(0, weeks, every).filter((i) => !i || 40 + i * s < w - 36).map((i) => text(40 + i * s, 7 * H + 16, dateText(days[Math.max(0, i * 7 - off)].date))).join(''));
-      return { head: ['Riding day', 'Hexagons'], rows: days.map((d) => [d.date, d.total ?? 'No snapshot']) };
-    },
-  },
-  {
-    id: 'W4', height: 220, uses: ['period'], title: () => 'Which weekday claims most',
-    note({ m, base, label }) {
-      const v = weekdayAverages(m, base).map((d) => d.average), mean = (a) => d3.mean(a.filter((n) => n !== null));
-      const ratio = mean(v.slice(5)) / mean(v.slice(0, 5));
-      const what = !Number.isFinite(ratio) ? 'Average hexagons claimed or taken per riding day'
-        : ratio >= 1.1 ? `A weekend day brought ${ratio.toFixed(1)}× as many hexagons as a weekday`
-          : ratio <= 0.9 ? `A weekday brought ${(1 / ratio).toFixed(1)}× as many hexagons as a weekend day` : 'Weekdays and weekend days brought about the same';
-      return `${what} ${label}.`;
-    },
-    draw(el, { m, base, w }) {
-      const v = weekdayAverages(m, base), h = 220, s = w / 7, y = d3.scaleLinear([0, d3.max(v, (d) => d.average) || 1], [h - 26, 24]);
-      el.innerHTML = svg(w, h, v.map(({ average, days }, i) => `<g ${tip(`${WEEKDAYS[i]}\n${average === null ? 'No full day yet' : `${num(average)} hexagons on average`}\n${plural(days, 'day')}`)}>${rect(i * s, 0, s, h, 'transparent')}`
-        + `<path d="${up(i * s + s / 2 - 12, y(average ?? 0), 24, y(0) - y(average ?? 0))}" fill="${i > 4 ? 'var(--b)' : 'var(--g)'}"/>`
-        + `${text(i * s + s / 2, y(average ?? 0) - 7, average === null ? '–' : num(average), 'middle', 's')}${text(i * s + s / 2, h - 6, WEEKDAYS[i], 'middle')}</g>`).join(''));
-      return { head: ['Riding day', 'Average hexagons', 'Days'], rows: v.map((d, i) => [WEEKDAYS[i], d.average === null ? '–' : Math.round(d.average), d.days]) };
+      return { head: ['Riding day', 'Hexagons'], rows: all.map((d) => [d.date, d.total ?? 'No snapshot']) };
     },
   },
   {

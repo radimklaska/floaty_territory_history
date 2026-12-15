@@ -89,7 +89,7 @@ who fights whom, the most fought-over hexagons, and a profile of every club.
 - **The fix of 2026-11-20:** 759 cells the scraper had missed until then count as
   held from the start, so they are not new claims. Only the total keeps the step.
 - **Riding days:** a snapshot runs just after midnight UTC and mostly shows the day
-  before, so the calendar and the weekdays use that day.
+  before, so the calendar uses that day.
 
 It downloads only `stats.json`, which the daily Action rebuilds. The calculations
 are in `site/stats-data.js` (tests: `npm test`), the graphs in `site/stats-*.js`,
