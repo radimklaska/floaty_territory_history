@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Floaty stats</title>
 <meta name="description" content="Graphs of how Floaty clubs' territory changes: growth, rankings, rivalries, fought-over hexagons and a profile of every club." />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script defer src="https://unpkg.com/d3@7.9.0/dist/d3.min.js"
   integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
 <script type="module" src="stats.js"></script>
@@ -48,7 +52,11 @@
   .note { font-size:15px; color:var(--muted); }
   .viz { margin-top:auto; padding-top:6px; }
   .broken { color:var(--muted); padding:24px 0; }
-  svg { display:block; width:100%; overflow:visible; }
+  svg:where(:not([class*=leaflet])) { display:block; width:100%; overflow:visible; }
+  .worldmap { height:clamp(320px, 45vw, 560px); border-radius:7px; background:#232227; z-index:0; }   /* the sea of the base map */
+  .worldmap .leaflet-interactive { cursor:inherit; }
+  .worldmap .leaflet-control-attribution { background:rgba(14,17,22,.75); color:var(--muted); font-size:11px; }
+  .worldmap .leaflet-control-attribution a { color:var(--accent); }
   svg text { fill:var(--muted); font:12px system-ui,sans-serif; }
   svg text.s { fill:var(--fg); }
   svg text.hd { fill:var(--fg); font-weight:600; }

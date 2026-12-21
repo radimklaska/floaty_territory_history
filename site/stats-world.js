@@ -30,6 +30,39 @@ function calendar(m, w) {
   return { all, days: all.slice((weeks - fit) * 7 - off), off: 0, weeks: fit, cut: true };
 }
 
+// The world map: Leaflet, on the same dark base map as the main map. One finger and a plain
+// scroll wheel keep scrolling the page, so the map never traps anybody on the way down.
+let worldMap;
+const touch = () => matchMedia('(pointer: coarse)').matches;
+function drawWorld(el, spots) {
+  const { L } = window, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.innerHTML = '<div class="worldmap"></div>';
+  const box = el.firstChild;
+  box.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) e.stopPropagation(); }, { capture: true, passive: true });
+  const map = L.map(box, { zoomSnap: 0.5, maxZoom: 10, dragging: !touch(), zoomAnimation: !still, fadeAnimation: !still,
+    maxBounds: [[-75, -200], [85, 200]], maxBoundsViscosity: 1 });
+  for (const layer of ['Base', 'Reference']) {
+    L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_${layer}/MapServer/tile/{z}/{y}/{x}`,
+      layer === 'Base' ? { attribution: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap' } : {}).addTo(map);
+  }
+  map.fitBounds(spots.map(([lat, lng]) => [lat, lng]), { animate: false });
+  map.setMinZoom(map.getZoom());
+  const r = d3.scaleSqrt([0, spots[0][3] || 1], [0, 24]);
+  // dots are smaller on the whole world, where they are crowded, and full size from zoom 5
+  const size = () => Math.max(0.25, Math.min(1, (map.getZoom() + 1) / 6));
+  const dot = (at, style) => L.circleMarker(at, { weight: 1, ...style }).addTo(map);
+  // the grey dots first, so that they never cover a bubble
+  const dots = [...spots.filter((s) => !s[3]), ...spots.filter((s) => s[3])].map(([lat, lng, cells, changes]) => {
+    const c = dot([lat, lng], changes ? { color: '#171c24', fillColor: '#338ced', fillOpacity: 0.6 } : { stroke: false, fillColor: '#9aa6b5', fillOpacity: 0.8 });
+    c.getElement().dataset.tip = `Around ${lat}, ${lng}\n${changes ? plural(changes, 'change') + '\n' : ''}${plural(cells, 'hexagon')} claimed so far`;
+    return [c, changes];
+  });
+  const resize = () => { const k = size(); for (const [c, changes] of dots) c.setStyle({ weight: k }).setRadius(Math.max(1 + k, r(changes) * k)); };
+  map.on('zoomend', resize);
+  resize();
+  return map;
+}
+
 export const cards = [
   {
     id: 'W1', height: 230, title: () => 'Total claimed hexagons',
@@ -90,14 +123,13 @@ export const cards = [
     },
   },
   {
-    id: 'W6', wide: true, height: 300, title: () => 'Where the action is',
-    note: ({ m }) => `Grey dots are claimed territory. The bigger a blue bubble, the more claims and takeovers there were ${sinceText(m, 90)}.`,
-    draw(el, { m, w }) {
-      // world.svg covers exactly these longitudes and latitudes (its viewBox), so change them together
-      const h = w * 0.42, x = d3.scaleLinear([-170, 180], [0, w]), y = d3.scaleLinear([72, -48], [0, h]);
-      const spots = [...m.world].sort((a, b) => b[3] - a[3]), r = d3.scaleSqrt([0, spots[0]?.[3] || 1], [0, Math.max(12, w / 45)]);
-      el.innerHTML = svg(w, h, `<image href="world.svg" width="${w}" height="${h}" preserveAspectRatio="none"/>` + spots.map(([lat, lng]) => `<circle cx="${x(lng)}" cy="${y(lat)}" r="${w < 500 ? 1.2 : 2}" fill="#6b778a"/>`).join('')
-        + spots.filter((s) => s[3]).map(([lat, lng, cells, changes]) => `<circle cx="${x(lng)}" cy="${y(lat)}" r="${Math.max(2, r(changes))}" fill="var(--b)" fill-opacity=".55" stroke="var(--panel)" ${tip(`Around ${lat}, ${lng}\n${plural(changes, 'change')}\n${plural(cells, 'hexagon')} claimed so far`)}/>`).join(''));
+    id: 'W6', wide: true, height: 320, title: () => 'Where the action is',
+    note: ({ m }) => `Grey dots are claimed territory. The bigger a blue bubble, the more claims and takeovers there were ${sinceText(m, 90)}. `
+      + (touch() ? 'Zoom and move the map with two fingers.' : 'Drag to move the map, zoom with the buttons or Ctrl + scroll.'),
+    draw(el, { m }) {
+      const spots = [...m.world].sort((a, b) => b[3] - a[3]);
+      if (el.querySelector('.worldmap')) worldMap.invalidateSize();   // a new width: keep the place the visitor moved to
+      else worldMap = drawWorld(el, spots);
       return { head: ['Around (lat, lng)', 'Claimed so far', 'Changes'], rows: spots.slice(0, 50).map(([lat, lng, ...v]) => [`${lat}, ${lng}`, ...v]) };
     },
   },
