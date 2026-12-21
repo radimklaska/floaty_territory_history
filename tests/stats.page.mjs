@@ -17,7 +17,7 @@ const CARDS = ['w9', 'w1', 'w2', 'w3', 'w5', 'w6',
   'h1', 'h3', 'p1', 'p2'];
 
 const STATS = JSON.parse(fs.readFileSync('stats.json', 'utf8'));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml' };
 // upgrade-insecure-requests is left out: the test server has no https
 const CSP = fs.readFileSync('site/_headers', 'utf8').match(/Content-Security-Policy: (.*)/)[1].replace('; upgrade-insecure-requests', '');
 let server, origin;
@@ -71,6 +71,24 @@ for (const width of [360, 720, 1200]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the world map lies under the dots of "Where the action is"', async ({ page }) => {
+  await open(page);
+  await card(page, 'w6').scrollIntoViewIfNeeded();
+  // Read the map's pixels at a few places, using the graph's own scale: land is painted, sea is not.
+  // Siberia and the Norwegian Sea: Russia crosses the 180° meridian, which can smear it around the world.
+  const land = await card(page, 'w6').locator('.viz svg image').evaluate(async (el) => {
+    const w = el.width.baseVal.value, h = el.height.baseVal.value, img = new Image();
+    img.src = el.href.baseVal;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+    c.drawImage(img, 0, 0, w, h);
+    const at = (lat, lng) => c.getImageData((lng + 170) / 350 * w, (72 - lat) / 120 * h, 1, 1).data[3] > 0;
+    return { prague: at(50, 14.4), brasilia: at(-15.8, -47.9), alice: at(-23.7, 133.9), atlantic: at(35, -40), indian: at(-25, 80), biscay: at(45, -6), siberia: at(67, 100), norwegianSea: at(71.5, 0) };
+  });
+  expect(land).toEqual({ prague: true, brasilia: true, alice: true, atlantic: false, indian: false, biscay: false, siberia: true, norwegianSea: false });
+  expect(await card(page, 'w6').locator('.viz svg').evaluate((s) => s.firstElementChild.tagName)).toBe('image');
+});
 
 test('only stats.json is fetched from the data folder', async ({ page }) => {
   const urls = [];

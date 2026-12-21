@@ -93,9 +93,10 @@ export const cards = [
     id: 'W6', wide: true, height: 300, title: () => 'Where the action is',
     note: ({ m }) => `Grey dots are claimed territory. The bigger a blue bubble, the more claims and takeovers there were ${sinceText(m, 90)}.`,
     draw(el, { m, w }) {
+      // world.svg covers exactly these longitudes and latitudes (its viewBox), so change them together
       const h = w * 0.42, x = d3.scaleLinear([-170, 180], [0, w]), y = d3.scaleLinear([72, -48], [0, h]);
       const spots = [...m.world].sort((a, b) => b[3] - a[3]), r = d3.scaleSqrt([0, spots[0]?.[3] || 1], [0, Math.max(12, w / 45)]);
-      el.innerHTML = svg(w, h, spots.map(([lat, lng]) => `<circle cx="${x(lng)}" cy="${y(lat)}" r="${w < 500 ? 1.2 : 2}" fill="#6b778a"/>`).join('')
+      el.innerHTML = svg(w, h, `<image href="world.svg" width="${w}" height="${h}" preserveAspectRatio="none"/>` + spots.map(([lat, lng]) => `<circle cx="${x(lng)}" cy="${y(lat)}" r="${w < 500 ? 1.2 : 2}" fill="#6b778a"/>`).join('')
         + spots.filter((s) => s[3]).map(([lat, lng, cells, changes]) => `<circle cx="${x(lng)}" cy="${y(lat)}" r="${Math.max(2, r(changes))}" fill="var(--b)" fill-opacity=".55" stroke="var(--panel)" ${tip(`Around ${lat}, ${lng}\n${plural(changes, 'change')}\n${plural(cells, 'hexagon')} claimed so far`)}/>`).join(''));
       return { head: ['Around (lat, lng)', 'Claimed so far', 'Changes'], rows: spots.slice(0, 50).map(([lat, lng, ...v]) => [`${lat}, ${lng}`, ...v]) };
     },
