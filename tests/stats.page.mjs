@@ -33,6 +33,9 @@ test.beforeAll(async () => {
   origin = `http://127.0.0.1:${server.address().port}`;
 });
 test.afterAll(() => server.close());
+// the base map: one blank tile for all, so that no test depends on Esri
+const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+test.beforeEach(({ page }) => page.route('https://server.arcgisonline.com/**', (r) => r.fulfill({ contentType: 'image/png', body: TILE })));
 
 const open = async (page, hash = '') => {
   await page.goto(`${origin}/stats?data=/data/${hash}`);
@@ -72,6 +75,93 @@ for (const width of [360, 720, 1200]) {
   });
 }
 
+// the zoom level of the world map's tiles, and where its visible dots are (Leaflet doesn't place the others)
+const mapState = (page) => card(page, 'w6').locator('.worldmap').evaluate((el) => {
+  const box = el.getBoundingClientRect(), dots = {};
+  for (const p of el.querySelectorAll('path[data-tip]')) {
+    const r = p.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (p.getAttribute('d') !== 'M0 0' && x > box.left && x < box.right && y > box.top && y < box.bottom) dots[p.dataset.tip] = x - box.left;
+  }
+  const zoom = Math.max(...[...el.querySelectorAll('img.leaflet-tile')].map((t) => +t.src.split('/tile/')[1].split('/')[0]));
+  return { zoom, dots, scroll: scrollY };
+});
+// how far right the dots went that are visible in both
+const movedRight = (a, b) => {
+  const both = Object.keys(a.dots).filter((k) => k in b.dots);
+  expect(both.length).toBeGreaterThan(0);
+  return both.reduce((sum, k) => sum + b.dots[k] - a.dots[k], 0) / both.length;
+};
+
+test('the world map zooms with its buttons and moves by dragging', async ({ page }) => {
+  await open(page);
+  const map = card(page, 'w6').locator('.worldmap');
+  await map.scrollIntoViewIfNeeded();
+  await expect(map.locator('path[data-tip]')).toHaveCount(STATS.world.length);
+  const start = await mapState(page);
+  await map.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await mapState(page)).zoom).toBe(start.zoom + 1);
+  await page.waitForTimeout(400);                                        // the zoom animation
+  const before = await mapState(page), box = await map.boundingBox();
+  await page.mouse.move(box.x + 500, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 400, box.y + 200, { steps: 5 });
+  await page.waitForTimeout(200);                                        // no inertia
+  await page.mouse.up();
+  const after = await mapState(page);
+  expect(movedRight(before, after)).toBeLessThan(-80);
+  // another window width keeps the place
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(card(page, 'w6').locator('.viz')).not.toHaveAttribute('data-drawn', String(Math.floor(box.width)));
+  expect((await mapState(page)).zoom).toBe(after.zoom);
+});
+
+test('the scroll wheel scrolls the page past the world map, and zooms it with Ctrl', async ({ page }) => {
+  await open(page);
+  const map = card(page, 'w6').locator('.worldmap');
+  await map.scrollIntoViewIfNeeded();
+  await map.hover();
+  const start = await mapState(page);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(async () => (await mapState(page)).scroll).toBeLessThan(start.scroll);
+  expect((await mapState(page)).zoom).toBe(start.zoom);
+  await map.hover();
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await mapState(page)).zoom).toBeGreaterThan(start.zoom);
+});
+
+test('on a touchscreen one finger scrolls the page, two move and zoom the world map', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage(), cdp = await context.newCDPSession(page);
+  await page.route('https://server.arcgisonline.com/**', (r) => r.fulfill({ contentType: 'image/png', body: TILE }));
+  await open(page);
+  const map = card(page, 'w6').locator('.worldmap');
+  await card(page, 'w6').scrollIntoViewIfNeeded();                       // it draws when it is near
+  await map.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(map.locator('path[data-tip]').first()).toBeVisible();
+  const box = await map.boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const touch = async (from, to) => {                                    // fingers glide from one set of points to the other
+    const at = (k) => from.map(([x, y], id) => ({ id, x: cx + x + (to[id][0] - x) * k, y: cy + y + (to[id][1] - y) * k }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+    for (let k = 1; k <= 8; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(k / 8) }); await page.waitForTimeout(20); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(400);                                      // the zoom animation
+  };
+  const start = await mapState(page);
+  await touch([[-30, 0], [30, 0]], [[-120, 0], [120, 0]]);
+  const zoomed = await mapState(page);
+  expect(zoomed.zoom).toBeGreaterThan(start.zoom);
+  expect(zoomed.scroll).toBe(start.scroll);
+  await touch([[-40, 0], [40, 0]], [[-100, 0], [-20, 0]]);
+  const moved = await mapState(page);
+  expect(movedRight(zoomed, moved)).toBeLessThan(-30);
+  expect(moved.zoom).toBe(zoomed.zoom);
+  await touch([[0, 60]], [[0, -60]]);
+  expect((await mapState(page)).scroll).toBeGreaterThan(start.scroll + 50);
+  await context.close();
+});
+
 test('only stats.json is fetched from the data folder', async ({ page }) => {
   const urls = [];
   page.on('request', (r) => urls.push(r.url()));
@@ -86,7 +176,7 @@ test('club names are text', async ({ page }) => {
   await withStats(page, (s) => { for (const c of s.clubs) { c.name = evil; c.color = 'red"><img src=x>'; } });
   await open(page);
   await drawAll(page);
-  expect(await page.locator('main img, header img').count()).toBe(0);
+  expect(await page.locator('main img:not(.leaflet-tile), header img').count()).toBe(0);
   expect(await page.evaluate(() => window.hacked)).toBeUndefined();
   await expect(card(page, 'w9')).toContainText(evil);
 });

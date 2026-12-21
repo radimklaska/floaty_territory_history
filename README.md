@@ -93,7 +93,7 @@ who fights whom, the most fought-over hexagons, and a profile of every club.
 
 It downloads only `stats.json`, which the daily Action rebuilds. The calculations
 are in `site/stats-data.js` (tests: `npm test`), the graphs in `site/stats-*.js`,
-drawn with d3. To test the page in a browser:
+drawn with d3 (the world map with Leaflet). To test the page in a browser:
 
 ```bash
 npm ci && npx playwright install chromium
